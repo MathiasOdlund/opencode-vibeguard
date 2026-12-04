@@ -1,115 +1,61 @@
 English | [中文](README-zh.md)
 
-[![npm](https://img.shields.io/npm/v/opencode-vibeguard)](https://www.npmjs.com/package/opencode-vibeguard)
-[![downloads](https://img.shields.io/npm/dm/opencode-vibeguard)](https://www.npmjs.com/package/opencode-vibeguard)
-[![license](https://img.shields.io/github/license/inkdust2021/opencode-vibeguard)](LICENSE)
-[![node](https://img.shields.io/node/v/opencode-vibeguard)](https://www.npmjs.com/package/opencode-vibeguard)
+# VibeGuard for OpenCode 2
 
-# opencode-vibeguard
+This is the OpenCode 2 port of [inkdust2021/opencode-vibeguard](https://github.com/inkdust2021/opencode-vibeguard). It replaces configured strings in model-bound text with session-specific placeholders, then translates known placeholders back to plaintext in tool arguments before execution. For example, an email can appear as `__VG_EMAIL_0123456789ab__` to the model while the local tool receives the actual address.
 
-Inspired by [VibeGuard](https://github.com/inkdust2021/VibeGuard).
+**Unlike the V1 plugin, this port does not rewrite completed assistant replies.** If the model quotes a placeholder, it stays a placeholder in the transcript. OpenCode 2 has request and tool hooks, but no provider-independent replacement for V1's `experimental.text.complete`.
 
-![Screenshot](./screenshot.png)
+## Install
 
-An OpenCode plugin that:
-
-- Replaces configured sensitive strings with placeholders **before requests are sent to the LLM provider** (the provider never sees plaintext)
-- Restores placeholders back to the original text **after the model output completes** (more natural local display/persistence)
-- Restores placeholders **before tool execution** (e.g. `bash` / `write` / `edit`) so local tools run with real values
-
-Note: OpenCode tool calls are stored in the DB with the **real executed args/output**. Before each request, this plugin also redacts **historical tool inputs/outputs** to prevent plaintext from being sent upstream in later turns.
-
-Placeholder format (aligned with VibeGuard):
-
-- Prefix: `__VG_`
-- Shape: `__VG_<CATEGORY>_<hash12>__` or `__VG_<CATEGORY>_<hash12>_<N>__`
-- `hash12` is the first 12 hex chars of `HMAC-SHA256(session-random secret, original)`, stable within a session and irreversible to the provider
-
-## Install / Use (local dev)
-
-1. Put this plugin directory in your project (e.g. `./opencode-vibeguard/`).
-2. Load it in your OpenCode config:
+Add the **fork**, not the upstream V1 npm package, to the `plugins` array in your project's `opencode.jsonc`:
 
 ```jsonc
 {
-  "$schema": "https://opencode.ai/config.json",
-  "plugin": ["file://./opencode-vibeguard/src/index.js"]
+  "plugins": ["github:MathiasOdlund/opencode-vibeguard"]
 }
 ```
 
-3. Put `vibeguard.config.json` in your project root (copy from `vibeguard.config.json.example`).
-
-> Safety note: to avoid unexpected modifications, the plugin becomes a no-op if the config file is missing or `enabled=false`.
-
-## Install / Use (npm)
-
-Reference the package name in `opencode.json` (OpenCode will auto-install it on first use):
+Alternatively, clone this repository and point `plugins` at its **directory**. Relative paths resolve from the OpenCode config file; do not point at `src/index.js`.
 
 ```jsonc
 {
-  "$schema": "https://opencode.ai/config.json",
-  "plugin": ["opencode-vibeguard"]
+  "plugins": ["./opencode-vibeguard"]
 }
 ```
 
-You can also pin a version:
+## Configure
 
-```jsonc
-{
-  "$schema": "https://opencode.ai/config.json",
-  "plugin": ["opencode-vibeguard@0.1.0"]
-}
-```
-
-Optional (manual) install via npm/pnpm/bun (useful for offline / reproducible setups):
-
-```bash
-npm i -D opencode-vibeguard
-# or: pnpm add -D opencode-vibeguard
-# or: bun add -d opencode-vibeguard
-```
-
-If you prefer to load from your local `node_modules`, use a `file://` plugin path:
-
-```jsonc
-{
-  "$schema": "https://opencode.ai/config.json",
-  "plugin": ["file://./node_modules/opencode-vibeguard/src/index.js"]
-}
-```
-
-## Configuration
-
-Config lookup order (first match wins):
-
-1. Path specified by env var `OPENCODE_VIBEGUARD_CONFIG`
-2. Project root: `./vibeguard.config.json`
-3. Project `.opencode` dir: `./.opencode/vibeguard.config.json`
-4. Global dir: `~/.config/opencode/vibeguard.config.json`
-
-See `vibeguard.config.json.example` for an example.
-
-## Tests
-
-```bash
-cd opencode-vibeguard
-npm test
-```
-
-## Debug
-
-Enable debug logs (will not print any plaintext secrets; only config path and replace counts):
-
-```bash
-OPENCODE_VIBEGUARD_DEBUG=1 opencode .
-```
-
-Or set in `vibeguard.config.json`:
+The plugin does nothing unless it finds an enabled configuration. Start with a synthetic value in a `vibeguard.config.json` file in the project where you run OpenCode:
 
 ```json
-{ "debug": true }
+{
+  "enabled": true,
+  "patterns": {
+    "keywords": [{ "value": "demo-private-address", "category": "PRIVATE" }]
+  }
+}
 ```
 
-## Known limitations
+The lookup order is `OPENCODE_VIBEGUARD_CONFIG`, `./vibeguard.config.json`, `./.opencode/vibeguard.config.json`, then `~/.config/opencode/vibeguard.config.json`. See [the example configuration](./vibeguard.config.json.example) for regexes, built-in patterns, exclusions, a custom prefix, and mapping limits. Do not commit a config containing real secrets.
 
-- During streaming (`text-delta`) the placeholder may briefly appear; it will be restored at `text-end`.
+Set `OPENCODE_VIBEGUARD_DEBUG=1` in the server environment or add `"debug": true` to the plugin config to log activation and match counts without logging matched values.
+
+## What this protects
+
+- Redaction works on the outgoing session request, not the database. User input and tool output can remain plaintext locally. Rules apply to message and system text and to string values in supported tool payloads, not JSON keys, tool schemas, authentication headers, or the bytes of attachments.
+- Tool argument restoration is intentional: a tool can receive, store, or transmit the real value. Keep OpenCode permissions in place and use trusted tools. This is not a network filter.
+- Mappings are in memory and scoped to a session. Restarting or unloading the plugin, expiration, or eviction can leave an old placeholder unresolvable.
+- A new compaction normally runs with redacted history. If a previous checkpoint contains a match, OpenCode 2.4.3 can reload the unredacted checkpoint after the hook. VibeGuard stops that compaction rather than risk sending it.
+- The hooks cover model calls made by an OpenCode **session**, not standalone generation by other plugins or opaque provider metadata.
+
+See the OpenCode [server hooks](https://opencode.ai/docs/build/plugins/server) and [plugin migration guide](https://opencode.ai/docs/build/plugins/migrate-v1) for the V2 contracts.
+
+## Run the tests
+
+```sh
+npm test                           # unit tests
+node --test integration/opencode.mjs  # requires OpenCode 2.4.3 on PATH
+```
+
+The integration test starts a private OpenCode server and a loopback model provider. It checks the raw requests for the initial prompt, tool continuation, title, transient generation, compaction, and a turn after compaction. A real `read` call must open a plaintext-named file even though the provider sees only its placeholder. The test also checks that a repeat compaction with a sensitive checkpoint stops before another provider request. No provider account is required.

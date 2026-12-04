@@ -1,3 +1,5 @@
+import { getPlaceholderRegex } from "./session.js"
+
 function subtractCovered(start, end, covered) {
   if (start >= end) return []
   const out = []
@@ -46,7 +48,7 @@ function insertCovered(covered, span) {
  * 设计与 VibeGuard 的 redact 引擎一致：处理重叠命中，确保不会把占位符切碎。
  * @param {string} input
  * @param {{ keywords: Array<{value:string,category:string}>, regex: Array<{pattern:string,flags:string,category:string}>, exclude: Set<string> }} patterns
- * @param {{ getOrCreatePlaceholder(original: string, category: string): string }} session
+ * @param {import("./session.js").PlaceholderSession} session
  */
 export function redactText(input, patterns, session) {
   const text = String(input ?? "")
@@ -95,6 +97,13 @@ export function redactText(input, patterns, session) {
 
   const planned = []
   let covered = []
+  // History can already contain our placeholders. Protect issued tokens, not
+  // merely token-shaped user input (which still needs to be scanned).
+  if (text.includes(session.prefix)) {
+    for (const token of text.matchAll(getPlaceholderRegex(session.prefix))) {
+      if (session.lookup(token[0]) !== undefined) covered.push({ start: token.index, end: token.index + token[0].length })
+    }
+  }
   for (const m of found) {
     const segments = subtractCovered(m.start, m.end, covered)
     for (const seg of segments) {

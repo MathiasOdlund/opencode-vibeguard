@@ -1,115 +1,61 @@
 [English](README.md) | 中文
 
-[![npm](https://img.shields.io/npm/v/opencode-vibeguard)](https://www.npmjs.com/package/opencode-vibeguard)
-[![downloads](https://img.shields.io/npm/dm/opencode-vibeguard)](https://www.npmjs.com/package/opencode-vibeguard)
-[![license](https://img.shields.io/github/license/inkdust2021/opencode-vibeguard)](LICENSE)
-[![node](https://img.shields.io/node/v/opencode-vibeguard)](https://www.npmjs.com/package/opencode-vibeguard)
+# 适用于 OpenCode 2 的 VibeGuard
 
-# opencode-vibeguard
+这是 [inkdust2021/opencode-vibeguard](https://github.com/inkdust2021/opencode-vibeguard) 的 OpenCode 2 移植版。插件会在会话请求发送给模型之前，将文本中匹配配置的内容替换为会话专属占位符；工具执行前，再把参数中已知的占位符还原为原文。例如，模型看到的是 `__VG_EMAIL_0123456789ab__`，本地工具收到的是实际邮箱地址。
 
-灵感来源：[VibeGuard](https://github.com/inkdust2021/VibeGuard)。
+**与 V1 不同，此版本不会在助手输出完成后改写回复。** 如果模型在回复中引用占位符，占位符会保留在会话记录中。OpenCode 2 提供请求和工具钩子，但没有与 V1 的 `experimental.text.complete` 等价、与模型供应商无关的钩子。
 
-![截图](./screenshot.png)
+## 安装
 
-一个 OpenCode 插件：
-
-- 在 **发送给 LLM 提供商之前**，将匹配到的敏感内容替换为占位符（上游永远看不到明文）
-- 在 **模型输出完成后**，把占位符自动还原为原文（本地显示/落库更自然）
-- 在 **工具执行前**（例如 `bash` / `write` / `edit`）把占位符还原为真实值（本机执行拿到明文）
-
-说明：OpenCode 的工具调用在数据库里会记录“真实执行的参数/输出”。本插件会在每次请求前，对 **历史消息中的工具输入/输出** 也做一次脱敏，避免明文被带给上游。
-
-占位符格式与 VibeGuard 保持一致：
-
-- 前缀：`__VG_`
-- 形如：`__VG_<CATEGORY>_<hash12>__` 或 `__VG_<CATEGORY>_<hash12>_<N>__`
-- `hash12` 为 `HMAC-SHA256(会话内随机 secret, 原文)` 的 12 位十六进制小写截断（同一会话内稳定、对上游不可逆）
-
-## 安装/使用（本地开发）
-
-1. 把本插件目录放到你的项目里（例如 `./opencode-vibeguard/`）。
-2. 在你的 OpenCode 配置里加载插件：
+在项目的 `opencode.jsonc` 中将**此分支仓库**加入 `plugins` 数组，而不是使用上游的 V1 npm 包：
 
 ```jsonc
 {
-  "$schema": "https://opencode.ai/config.json",
-  "plugin": ["file://./opencode-vibeguard/src/index.js"]
+  "plugins": ["github:MathiasOdlund/opencode-vibeguard"]
 }
 ```
 
-3. 在项目根目录放置 `vibeguard.config.json`（可从 `vibeguard.config.json.example` 复制）。
-
-> 注意：为了避免“无配置默认就改写内容”的风险，如果找不到配置文件或 `enabled=false`，插件将变为 no-op。
-
-## 安装/使用（npm）
-
-在 `opencode.json` 中引用包名（首次使用时 OpenCode 会自动安装插件）：
+也可以克隆此仓库，然后在 `plugins` 中指定其**目录**。相对路径从 OpenCode 配置文件所在目录解析，不能指向 `src/index.js`。
 
 ```jsonc
 {
-  "$schema": "https://opencode.ai/config.json",
-  "plugin": ["opencode-vibeguard"]
+  "plugins": ["./opencode-vibeguard"]
 }
 ```
 
-也可以锁定版本：
+## 配置
 
-```jsonc
+未找到启用的配置时，插件不执行脱敏。可先在运行 OpenCode 的项目根目录创建 `vibeguard.config.json`，用虚构值测试：
+
+```json
 {
-  "$schema": "https://opencode.ai/config.json",
-  "plugin": ["opencode-vibeguard@0.1.0"]
+  "enabled": true,
+  "patterns": {
+    "keywords": [{ "value": "demo-private-address", "category": "PRIVATE" }]
+  }
 }
 ```
 
-可选：用 npm/pnpm/bun 手动安装（离线/可复现环境更方便）：
+查找顺序：`OPENCODE_VIBEGUARD_CONFIG`、`./vibeguard.config.json`、`./.opencode/vibeguard.config.json`、`~/.config/opencode/vibeguard.config.json`。正则、内置规则、排除项、自定义前缀及映射上限见[配置示例](./vibeguard.config.json.example)。不要提交含有真实密钥的配置文件。
 
-```bash
-npm i -D opencode-vibeguard
-# 或：pnpm add -D opencode-vibeguard
-# 或：bun add -d opencode-vibeguard
-```
+在服务进程的环境中设置 `OPENCODE_VIBEGUARD_DEBUG=1`，或在插件配置中加入 `"debug": true`，即可记录启用状态和命中次数，不记录匹配的原文。
 
-如果你希望直接从项目本地的 `node_modules` 加载，可用 `file://` 路径：
+## 保护范围
 
-```jsonc
-{
-  "$schema": "https://opencode.ai/config.json",
-  "plugin": ["file://./node_modules/opencode-vibeguard/src/index.js"]
-}
-```
+- 脱敏针对发给模型的会话请求，不改写数据库。用户输入和工具输出仍可能以明文保存在本机。规则作用于消息和系统文本，以及支持的工具数据中的字符串值，不处理 JSON 键名、工具定义、认证请求头或附件的二进制内容。
+- 工具会收到还原后的明文，并可能保存或传输它。请保留 OpenCode 权限限制，只使用可信工具。此插件不是网络过滤器。
+- 占位符映射仅保存在当前会话的内存中。插件重启、卸载、映射过期或超出容量后，旧占位符可能无法还原。
+- 正常的上下文压缩使用脱敏后的历史记录。如果上一次压缩生成的检查点包含需要脱敏的内容，OpenCode 2.4.3 可能在钩子执行后重新读取原文；此时插件会停止压缩，避免发送明文。
+- 钩子仅覆盖 OpenCode **会话**发起的模型调用，不处理其他插件发起的无会话生成请求或供应商专用的不透明元数据。
 
-## 配置文件
-
-插件会按如下顺序寻找配置（命中第一个即使用）：
-
-1. 环境变量 `OPENCODE_VIBEGUARD_CONFIG` 指定的路径
-2. 当前项目根目录：`./vibeguard.config.json`
-3. 项目 `.opencode` 目录：`./.opencode/vibeguard.config.json`
-4. 全局配置目录：`~/.config/opencode/vibeguard.config.json`
-
-配置结构示例见 `vibeguard.config.json.example`。
+V2 接口详见 OpenCode [服务端钩子](https://opencode.ai/docs/build/plugins/server)和[插件迁移指南](https://opencode.ai/docs/build/plugins/migrate-v1)。
 
 ## 测试
 
-```bash
-cd opencode-vibeguard
-npm test
+```sh
+npm test                             # 单元测试
+node --test integration/opencode.mjs  # 需要在 PATH 中安装 OpenCode 2.4.3
 ```
 
-## 调试
-
-如果你怀疑插件没有加载或配置没命中，可开启调试输出（不会打印任何明文关键词，只打印配置路径与替换计数）：
-
-```bash
-OPENCODE_VIBEGUARD_DEBUG=1 opencode .
-```
-
-也可以在 `vibeguard.config.json` 中设置：
-
-```json
-{ "debug": true }
-```
-
-## 已知限制
-
-- 流式输出阶段（`text-delta`）无法逐段还原，占位符可能会短暂出现在界面中；在 `text-end` 时会被一次性还原。
+集成测试启动独立的 OpenCode 服务和仅监听本机的模拟模型服务，核对首次请求、工具执行后的请求、标题生成、临时生成、上下文压缩及压缩后下一轮对话的原始请求内容。模型只能看到文件名的占位符，但真实的 `read` 工具必须能打开原文件。测试也会验证：若旧检查点含有敏感值，再次压缩会在请求发出前停止。测试不需要模型服务账号。
