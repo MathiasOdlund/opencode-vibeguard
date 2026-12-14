@@ -131,13 +131,18 @@ test("replay redacts V2 tool and history payloads, not protocol fields or stored
   assert.deepEqual(stored, snapshot)
 })
 
-test("redaction never sends altered reasoning with its old provider proof or native copy", async (t) => {
+test("signed or natively copied reasoning is replayed unchanged instead of stopping the session", async (t) => {
   const hooks = await setup(t, config)
   const event = request("session", "safe")
-  const reasoning = { type: "reasoning", text: sample, providerMetadata: { demo: { signature: "opaque" } } }
-  event.messages = [{ role: "assistant", content: [reasoning] }]
-  assert.throws(() => hooks.session.context(event), /cannot safely redact provider-backed reasoning/)
-  assert.equal(reasoning.text, sample)
+  const signed = { type: "reasoning", text: sample, providerMetadata: { demo: { signature: "opaque" } } }
+  const encrypted = { type: "reasoning", text: sample, encrypted: "opaque" }
+  const plain = { type: "reasoning", text: sample }
+  event.messages = [{ role: "assistant", content: [signed, encrypted, plain] }]
+  hooks.session.context(event)
+  const [first, second, third] = event.messages[0].content
+  assert.deepEqual(first, signed)
+  assert.deepEqual(second, encrypted)
+  assert.match(third.text, /^__VG_EMAIL_[0-9a-f]{12}__$/)
 })
 
 test("alternate system instruction representations contain only masked text", async (t) => {

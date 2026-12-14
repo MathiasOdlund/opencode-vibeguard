@@ -28,15 +28,12 @@ function mapPart(part, redact) {
     case "text":
     case "compaction":
       return typeof part.text === "string" ? { ...part, text: redact(part.text) } : part
-    case "reasoning": {
-      const text = redact(part.text)
-      // Some providers replay signed text or a native copy from metadata.
-      // Reusing that proof with a different body is neither valid nor safe.
-      if (text !== part.text && (part.encrypted !== undefined || part.providerMetadata !== undefined)) {
-        throw new Error("[opencode-vibeguard] Request stopped: cannot safely redact provider-backed reasoning")
-      }
-      return { ...part, text }
-    }
+    case "reasoning":
+      // Signed reasoning (or its native copy) cannot be altered without breaking
+      // the provider's proof. It is provider-authored: placeholders are only
+      // restored in local tool input, so any value in it came from the provider.
+      if (part.encrypted !== undefined || part.providerMetadata !== undefined) return part
+      return typeof part.text === "string" ? { ...part, text: redact(part.text) } : part
     case "tool-call":
       return { ...part, input: mapTextValues(part.input, redact) }
     case "tool-result":

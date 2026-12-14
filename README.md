@@ -59,6 +59,7 @@ Set `OPENCODE_VIBEGUARD_DEBUG=1` in the server environment or add `"debug": true
 - Tool argument restoration is intentional: a tool can receive, store, or transmit the real value. Keep OpenCode permissions in place and use trusted tools. This is not a network filter.
 - Mappings are in memory and scoped to a session. Restarting or unloading the plugin, expiration, or eviction can leave an old placeholder unresolvable.
 - A new compaction normally runs with redacted history. If a previous checkpoint contains a match, OpenCode 2.4.3 can reload the unredacted checkpoint after the hook. VibeGuard stops that compaction rather than risk sending it.
+- Reasoning signed by the provider (or carried as a native/encrypted copy) is replayed unchanged, because editing it would break the provider's proof. VibeGuard only restores placeholders in local tool input, so any value in such reasoning was written by the provider itself. Unsigned reasoning is redacted like other text.
 - The hooks cover model calls made by an OpenCode **session**, not standalone generation by other plugins or opaque provider metadata.
 
 See the OpenCode [server hooks](https://opencode.ai/docs/build/plugins/server) and [plugin migration guide](https://opencode.ai/docs/build/plugins/migrate-v1) for the V2 contracts.
