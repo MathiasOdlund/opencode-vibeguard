@@ -11,7 +11,12 @@ export default {
   async setup(ctx) {
     const config = await loadConfig(ctx.location.directory)
     const debug = Boolean(process.env.OPENCODE_VIBEGUARD_DEBUG) || config.debug
-    if (debug) console.error(`[opencode-vibeguard] ${config.enabled ? "enabled" : "disabled"}`)
+    if (debug) {
+      const counts = ["keywords", "regex", "exclude"]
+        .map((key) => `${key}=${Array.isArray(config.patterns[key]) ? config.patterns[key].length : 0}`)
+        .join(" ")
+      console.error(`[opencode-vibeguard] ${config.enabled ? "enabled" : "disabled"} config=${config.loadedFrom} local=${config.loadedLocalFrom} ${counts}`)
+    }
     if (!config.enabled) return
     const patterns = buildPatternSet(config.patterns)
     if (!patterns.keywords.length && !patterns.regex.length) return

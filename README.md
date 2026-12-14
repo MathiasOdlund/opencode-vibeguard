@@ -39,7 +39,19 @@ The plugin does nothing unless it finds an enabled configuration. Start with a s
 
 The lookup order is `OPENCODE_VIBEGUARD_CONFIG`, `./vibeguard.config.json`, `./.opencode/vibeguard.config.json`, then `~/.config/opencode/vibeguard.config.json`. See [the example configuration](./vibeguard.config.json.example) for regexes, built-in patterns, exclusions, a custom prefix, and mapping limits. Do not commit a config containing real secrets.
 
-Set `OPENCODE_VIBEGUARD_DEBUG=1` in the server environment or add `"debug": true` to the plugin config to log activation and match counts without logging matched values.
+Keep secret keywords that must not be committed in the per-user file `~/.config/opencode/vibeguard.local.json`, outside your repository. For example (replace the placeholder locally, never commit the real value):
+
+```json
+{
+  "patterns": {
+    "keywords": [{ "value": "REPLACE_WITH_YOUR_SECRET", "category": "SECRET" }]
+  }
+}
+```
+
+After loading the first main config above, VibeGuard appends the local file's `patterns.keywords`, `patterns.regex`, and `patterns.exclude` arrays. Other local settings, including `builtin` and `enabled`, are ignored. The local file alone does not enable the plugin; missing or invalid local files are silently ignored.
+
+Set `OPENCODE_VIBEGUARD_DEBUG=1` in the server environment or add `"debug": true` to the plugin config to log activation, main/local config paths, pattern entry counts, and match counts without logging pattern or matched values.
 
 ## What this protects
 

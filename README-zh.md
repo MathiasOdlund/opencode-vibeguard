@@ -39,7 +39,19 @@
 
 查找顺序：`OPENCODE_VIBEGUARD_CONFIG`、`./vibeguard.config.json`、`./.opencode/vibeguard.config.json`、`~/.config/opencode/vibeguard.config.json`。正则、内置规则、排除项、自定义前缀及映射上限见[配置示例](./vibeguard.config.json.example)。不要提交含有真实密钥的配置文件。
 
-在服务进程的环境中设置 `OPENCODE_VIBEGUARD_DEBUG=1`，或在插件配置中加入 `"debug": true`，即可记录启用状态和命中次数，不记录匹配的原文。
+Keep secret keywords outside the repository in `~/.config/opencode/vibeguard.local.json` (replace this placeholder locally; never commit the real value):
+
+```json
+{
+  "patterns": {
+    "keywords": [{ "value": "REPLACE_WITH_YOUR_SECRET", "category": "SECRET" }]
+  }
+}
+```
+
+Its `patterns.keywords`, `patterns.regex`, and `patterns.exclude` arrays append to the first main config. Other local settings, including `builtin` and `enabled`, are ignored. The local file alone does not enable the plugin; missing or invalid local files are silently ignored.
+
+在服务进程的环境中设置 `OPENCODE_VIBEGUARD_DEBUG=1`，或在插件配置中加入 `"debug": true`，即可记录启用状态、主配置和本地配置路径、规则数量和命中次数，不记录规则值或匹配的原文。
 
 ## 保护范围
 

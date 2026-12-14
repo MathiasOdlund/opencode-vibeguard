@@ -80,8 +80,21 @@ export async function loadConfig(directory) {
     const raw = await readJson(file)
     if (!raw) continue
     const cfg = normalizeConfig(raw)
-    return { ...cfg, loadedFrom: file }
+    const localFile = path.join(os.homedir(), ".config", "opencode", "vibeguard.local.json")
+    const local = await readJson(localFile)
+    let loadedLocalFrom = ""
+    if (local && typeof local === "object" && !Array.isArray(local)) {
+      loadedLocalFrom = localFile
+      for (const key of ["keywords", "regex", "exclude"]) {
+        if (!Array.isArray(local.patterns?.[key])) continue
+        cfg.patterns[key] = [
+          ...(Array.isArray(cfg.patterns[key]) ? cfg.patterns[key] : []),
+          ...local.patterns[key],
+        ]
+      }
+    }
+    return { ...cfg, loadedFrom: file, loadedLocalFrom }
   }
   const cfg = normalizeConfig({ enabled: false })
-  return { ...cfg, loadedFrom: "" }
+  return { ...cfg, loadedFrom: "", loadedLocalFrom: "" }
 }
