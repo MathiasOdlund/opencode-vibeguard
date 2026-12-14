@@ -14,7 +14,7 @@
   ],
   "scripts": {
     "test": "node --test test/unit*.test.js",
-    "prepack": "npm test"
+    "prepublishOnly": "npm test"
   },
   "keywords": [
     "opencode",
